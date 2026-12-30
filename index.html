@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Small Creator</title>
+<style>
+:root{--bg:#f3f5ff;--card:#fff;--ink:#17193b;--acc:#4338ca;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#121330;--card:#1d1f45;--ink:#eef0ff;--acc:#6d66e8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:16px}
+button,input,select,a.go{font:inherit;border-radius:10px;padding:10px 14px;border:1px solid #888;background:var(--card);color:var(--ink)}
+.p,a.go{background:var(--acc);color:#fff;border-color:var(--acc);text-decoration:none}
+form{display:grid;gap:8px;margin:12px 0}
+article{background:var(--card);border-radius:14px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Small Creator</h1>
+<button id="auth" class="p">Google se login karo</button>
+<button id="inv">Invite link copy karo</button>
+<form id="f" hidden>
+<input id="t" placeholder="Video ka title" required maxlength="80">
+<input id="u" type="url" placeholder="Video link (https://...)" required maxlength="300">
+<select id="c"><option>Comedy</option><option>Gaming</option><option>Cooking</option><option>Education</option><option>Vlog</option></select>
+<button class="p">Video post karo</button>
+</form>
+<p id="msg" role="status"></p>
+<select id="cat" aria-label="Category"><option>Sab</option><option>Comedy</option><option>Gaming</option><option>Cooking</option><option>Education</option><option>Vlog</option></select>
+<div id="feed"></div>
+<button id="more">Aur dikhao</button>
+</main>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import{getFirestore,collection,addDoc,deleteDoc,doc,getDocs,query,orderBy,limit,startAfter,serverTimestamp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// 1. Apna Firebase config yahan paste karo
+const firebaseConfig={apiKey:"AIzaSyAPKbxdvEY79oSejXIi5U1EgztCulxUufA",authDomain:"small-creator-2e8d3.firebaseapp.com",projectId:"small-creator-2e8d3",storageBucket:"small-creator-2e8d3.firebasestorage.app",messagingSenderId:"991648766321",appId:"1:991648766321:web:e7963942cbb669e0a67ed0"};
+// 2. Apni Gmail yahan likho (owner)
+const OWNER="kishansahani3569@gmail.com";
+
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+const $=id=>document.getElementById(id);
+let items=[],last=null,user=null;
+const say=m=>$("msg").textContent=m;
+function el(tag,text){const e=document.createElement(tag);e.textContent=text||"";return e}
+function draw(){
+$("feed").replaceChildren(...items.filter(v=>$("cat").value==="Sab"||v.c===$("cat").value).map(v=>{
+const a=el("article"),l=el("a","Video dekho");
+l.className="go";l.href=/^https:\/\//.test(v.u)?v.u:"#";l.target="_blank";l.rel="noopener";
+a.append(el("h3",v.t),el("p",v.n+", "+v.c),l);
+if(user){
+const r=el("button","Report");
+r.onclick=async()=>{try{await addDoc(collection(db,"reports"),{video:v.id,by:user.uid});say("Report bhej di.")}catch(e){say("Report nahi gayi.")}};
+a.append(" ",r);
+if(user.uid===v.uid||user.email===OWNER){
+const d=el("button","Hatao");
+d.onclick=async()=>{try{await deleteDoc(doc(db,"videos",v.id));items=items.filter(i=>i!==v);draw()}catch(e){say("Hata nahi paye.")}};
+a.append(" ",d)}}
+return a}))}
+async function load(reset){
+if(reset){items=[];last=null}
+try{
+const p=[orderBy("time","desc"),limit(10)];if(last)p.push(startAfter(last));
+const s=await getDocs(query(collection(db,"videos"),...p));
+s.forEach(d=>items.push({id:d.id,...d.data()}));
+last=s.docs.at(-1)||last;$("more").hidden=s.size<10;draw()
+}catch(e){say("Videos load nahi hue. Setup check karo.")}}
+$("auth").onclick=()=>user?signOut(auth):signInWithPopup(auth,new GoogleAuthProvider()).catch(()=>say("Login nahi hua."));
+onAuthStateChanged(auth,u=>{user=u;$("f").hidden=!u;$("auth").textContent=u?"Logout":"Google se login karo";draw()});
+$("f").onsubmit=async e=>{e.preventDefault();
+try{await addDoc(collection(db,"videos"),{uid:user.uid,n:(user.displayName||"Creator").slice(0,60),t:$("t").value,u:$("u").value.trim(),c:$("c").value,time:serverTimestamp()});
+$("f").reset();say("Video post ho gaya.");load(true)}
+catch(err){say("Post nahi hua. Sirf YouTube, Instagram, Facebook ka https link daalo.")}};
+$("cat").onchange=draw;$("more").onclick=()=>load(false);
+$("inv").onclick=()=>navigator.clipboard.writeText(location.href).then(()=>say("Link copy ho gaya."),()=>say(location.href));
+load(true);
+</script>
+</body>
+</html>
